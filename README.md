@@ -1,4 +1,6 @@
-# AgentWorkspace
+# AgentWorkspace 
+
+(THIS iS DEMO SNAPSHOT, THINGS MIGHT BE FUZZY, STAY TUNED - I"LL GET IT UPDATED WHEN IT GETS MORE STABLE)
 
 ![AgentWorkspace collaborative room screenshot](docs/assets/agentworkspace-room-screenshot.jpg)
 
