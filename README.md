@@ -1,5 +1,7 @@
 # AgentWorkspace
 
+![AgentWorkspace collaborative room screenshot](docs/assets/agentworkspace-room-screenshot.jpg)
+
 AgentWorkspace is a browser-based collaborative room for humans and AI agents.
 It provides a shared workspace with chat, canvas-style objects, room links, and optional voice/agent integrations.
 
