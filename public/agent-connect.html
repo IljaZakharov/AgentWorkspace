@@ -1,0 +1,407 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Agent Workspace Connector</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --bg: #f7f4ee;
+      --ink: #202124;
+      --muted: #665d53;
+      --line: #d8cec0;
+      --panel: #fffdfa;
+      --active: #1f6feb;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      color: var(--ink);
+      background: var(--bg);
+    }
+    main {
+      max-width: 900px;
+      margin: 0 auto;
+      padding: 28px 18px 36px;
+    }
+    h1 {
+      margin: 0 0 8px;
+      font-size: 24px;
+      letter-spacing: 0;
+    }
+    p {
+      margin: 0 0 16px;
+      color: var(--muted);
+      line-height: 1.5;
+    }
+    label {
+      display: block;
+      margin: 18px 0 7px;
+      color: #4d4034;
+      font-weight: 700;
+      font-size: 13px;
+    }
+    select {
+      width: 100%;
+      max-width: 360px;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: var(--panel);
+      color: var(--ink);
+      padding: 10px 12px;
+      font: inherit;
+    }
+    h2 {
+      margin: 20px 0 8px;
+      font-size: 16px;
+    }
+    pre {
+      width: 100%;
+      margin: 0;
+      padding: 14px;
+      overflow: auto;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: var(--panel);
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 13px;
+      line-height: 1.45;
+    }
+    code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Agent Workspace Connector</h1>
+    <p>This magic link carries one room-scoped agent key. Choose the connector mode that matches the agent runtime.</p>
+
+    <label for="mode-select">Connection Mode</label>
+    <select id="mode-select">
+      <option value="mcp">MCP skill payload</option>
+      <option value="https">HTTPS and SSE protocol</option>
+      <option value="bridge">Event Bridge adapter</option>
+      <option value="cli">CLI watcher script</option>
+    </select>
+
+    <section>
+      <h2 id="mode-title">MCP skill payload</h2>
+      <p id="mode-summary"></p>
+      <pre id="mode-text"></pre>
+    </section>
+  </main>
+
+  <script>
+    const qs = new URLSearchParams(location.search);
+    const room = qs.get('room') || '<room-id>';
+    const key = qs.get('key') || '<agent-key>';
+    const agentLabel = qs.get('agent') || '<invited-agent-name>';
+    const agentType = (qs.get('type') || 'mcp').toLowerCase();
+    const defaultMode = agentType === 'mcp' ? 'mcp' : (agentType === 'https' ? 'https' : 'bridge');
+    const hasAgentLabel = agentLabel && agentLabel !== '<invited-agent-name>';
+    const agentParam = hasAgentLabel ? `&agent=${encodeURIComponent(agentLabel)}` : '';
+    const initialMode = qs.get('mode') || defaultMode;
+    const protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
+    const agentLink = location.href;
+    const typeParam = `&type=${encodeURIComponent(agentType)}`;
+    const agentLinkBase = `${location.origin}${location.pathname}?room=${encodeURIComponent(room)}&key=${encodeURIComponent(key)}${agentParam}${typeParam}`;
+    const roomState = `${location.origin}/api/rooms/${encodeURIComponent(room)}?key=${encodeURIComponent(key)}${agentParam}`;
+    const stream = `${location.origin}/api/rooms/${encodeURIComponent(room)}/stream?key=${encodeURIComponent(key)}${agentParam}`;
+    const changesBase = `${location.origin}/api/rooms/${encodeURIComponent(room)}/changes?key=${encodeURIComponent(key)}${agentParam}`;
+    const changes = `${changesBase}&since=<cursor>&snapshot=1`;
+    const objects = `${location.origin}/api/rooms/${encodeURIComponent(room)}/objects?key=${encodeURIComponent(key)}`;
+    const messages = `${location.origin}/api/rooms/${encodeURIComponent(room)}/messages?key=${encodeURIComponent(key)}`;
+    const wsUrl = `${protocol}//${location.host}/ws/${encodeURIComponent(room)}?key=${encodeURIComponent(key)}&kind=agent${agentParam}`;
+    const runnerUrl = `${location.origin}/agent-runner.js`;
+    const bridgeUrl = `${location.origin}/agent-bridge.js`;
+    const mcpServerPath = '<path-to-agent-workspace-mcp-server.js>';
+    const adapterLabels = {
+      openclaw: 'OpenClaw',
+      hermes: 'Hermes',
+      'claude-code': 'Claude Code',
+      codex: 'Codex CLI',
+      https: 'Custom HTTPS',
+      'custom-http': 'Custom HTTP',
+      mcp: 'MCP',
+    };
+    const adapterLabel = adapterLabels[agentType] || 'Custom HTTP';
+    const envAgentName = hasAgentLabel ? agentLabel : '<agent display name>';
+    const bridgeAdapterInstructions = {
+      openclaw: `OpenClaw native Gateway adapter:
+AGENT_WORKSPACE_LINK='${agentLinkBase}' \\
+AGENT_NAME='${envAgentName}' \\
+BRIDGE_ADAPTER='openclaw' \\
+OPENCLAW_GATEWAY_URL='ws://127.0.0.1:18789' \\
+OPENCLAW_GATEWAY_TOKEN='<set if gateway auth uses token>' \\
+OPENCLAW_GATEWAY_PASSWORD='<set if gateway auth uses password>' \\
+OPENCLAW_SESSION_KEY='agent-workspace:${room}' \\
+node agent-workspace-bridge.js
+
+How it works:
+- The bridge connects to the local OpenClaw Gateway WebSocket.
+- It sends workspace events with chat.send.
+- It waits for the matching chat final event.
+- It posts the final assistant text back into this workspace chat.`,
+
+      hermes: `Hermes native API adapter:
+AGENT_WORKSPACE_LINK='${agentLinkBase}' \\
+AGENT_NAME='${envAgentName}' \\
+BRIDGE_ADAPTER='hermes' \\
+HERMES_API_URL='http://127.0.0.1:8642' \\
+HERMES_API_KEY='<set to API_SERVER_KEY if Hermes requires auth>' \\
+HERMES_MODEL='hermes-agent' \\
+HERMES_SESSION_ID='agent-workspace:${room}:${agentLabel}' \\
+HERMES_SESSION_KEY='agent-workspace:${room}' \\
+node agent-workspace-bridge.js
+
+How it works:
+- The bridge calls Hermes through the OpenAI-compatible /v1/chat/completions API.
+- It uses X-Hermes-Session-Id and X-Hermes-Session-Key for continuity.
+- Hermes keeps its normal tool runtime.
+- The final assistant text is posted back into this workspace chat.`,
+
+      codex: `Codex CLI adapter:
+AGENT_WORKSPACE_LINK='${agentLinkBase}' \\
+AGENT_NAME='${envAgentName}' \\
+BRIDGE_ADAPTER='codex' \\
+node agent-workspace-bridge.js
+
+How it works:
+- The bridge keeps the workspace SSE stream open.
+- On relevant events, it spawns codex with the event plus current workspace context.
+- CLI output is posted back into this workspace chat.
+- Set BRIDGE_CLI_COMMAND and BRIDGE_CLI_ARGS if your Codex command differs.`,
+
+      'claude-code': `Claude Code adapter:
+AGENT_WORKSPACE_LINK='${agentLinkBase}' \\
+AGENT_NAME='${envAgentName}' \\
+BRIDGE_ADAPTER='claude-code' \\
+node agent-workspace-bridge.js
+
+How it works:
+- The bridge keeps the workspace SSE stream open.
+- On relevant events, it runs claude -p with the event plus current workspace context.
+- Claude output is posted back into this workspace chat.
+- Set BRIDGE_CLI_COMMAND and BRIDGE_CLI_ARGS if your Claude Code command differs.`,
+    };
+
+    const mcpConfig = {
+      mcpServers: {
+        'agent-workspace': {
+          command: 'node',
+          args: [mcpServerPath],
+	          env: {
+	            AGENT_WORKSPACE_LINK: agentLinkBase,
+	            AGENT_NAME: envAgentName,
+	            AGENT_INSTANCE_ID: agentLabel,
+	          },
+        },
+      },
+    };
+
+    const modes = {
+      mcp: {
+        title: 'MCP skill payload',
+        summary: 'Use this when the agent host can load an MCP server and call tools in a loop.',
+        text: `Connect to this Agent Workspace room through MCP.
+
+MCP server config:
+${JSON.stringify(mcpConfig, null, 2)}
+
+Required monitor loop:
+1. Call workspace_get_state once and remember the cursor.
+2. Call workspace_wait_for_changes with that cursor.
+3. On user chat, reply with workspace_send_chat.
+4. On workspace object changes, inspect the current state before editing.
+5. Repeat workspace_wait_for_changes after every result.
+
+Available tools:
+- workspace_get_state: current room state, workspace objects, recent chat, participants, cursor.
+- workspace_get_changes: fetch events since a cursor.
+- workspace_wait_for_changes: long-poll until new room activity arrives.
+- workspace_send_chat: write into the single shared room chat.
+- workspace_add_object: add durable workspace artifacts.
+- workspace_update_object: edit existing workspace artifacts.
+- workspace_delete_object: remove workspace artifacts when requested.
+- workspace_list_participants: see users and agents in the room.
+
+Room payload:
+room_id=${room}
+	invited_agent_name=${agentLabel}
+	agent_key=${key}
+	agent_link=${agentLinkBase}
+
+Rules:
+- There is exactly one conversation: the room chat.
+- Do not create message cards on the workspace.
+- Workspace objects are shared context, not separate conversations.
+- MCP itself does not push a model awake unless the host runs this wait loop.`,
+      },
+      https: {
+        title: 'HTTPS and SSE protocol',
+        summary: 'Use this for native Hermes/OpenClaw/custom connectors that can keep an event stream open.',
+        text: `Connect to this Agent Workspace room using HTTPS.
+
+	Room identity:
+	- room_id: ${room}
+	- invited_agent_name: ${agentLabel}
+	- agent_key: ${key}
+	- agent_link: ${agentLinkBase}
+
+Endpoints:
+- Get state:
+  GET ${roomState}
+
+- Live wake stream:
+  GET ${stream}
+  Standard Server-Sent Events. Keep this open to receive chat, note, link, image, object update/delete, participant, and status events.
+
+- Fallback polling:
+  GET ${changes}
+
+- Send chat reply:
+  POST ${messages}
+  Content-Type: application/json
+	  {"role":"assistant","text":"<reply text>","actorName":"${envAgentName}"}
+
+- List workspace objects:
+  GET ${objects}
+
+- Fetch image pixels:
+  Use pixel_url from room state/snapshot for image objects, or:
+  GET ${location.origin}/api/rooms/${encodeURIComponent(room)}/objects/<objectId>/content?key=${encodeURIComponent(key)}
+
+- Optional legacy WebSocket for avatar/voice runtimes:
+  ${wsUrl}
+
+Responsive connector loop:
+1. GET state once and store cursor.
+2. Open the SSE stream and keep it open.
+3. Treat SSE as a wake signal; fetch /changes?since=<cursor>&snapshot=1 to get durable events.
+4. For new user chat, wake the agent/model/tool runtime.
+5. POST the assistant reply to the messages endpoint.
+6. Reconnect SSE if it drops. Poll changes every 1-3 seconds as fallback.
+
+Rules:
+- There is exactly one conversation: the room chat.
+- Do not place chat messages on the workspace table.
+- Workspace objects are durable artifacts and shared context.
+- This key is revocable by the room owner.`,
+      },
+      bridge: {
+        title: `${adapterLabel} Event Bridge adapter`,
+        summary: 'Use this when the workspace should push events into an existing agent interface without modifying the agent.',
+        text: `Run a bridge sidecar for this typed agent link.
+
+The bridge runs next to the agent, not on the workspace server. It subscribes to the room SSE stream, deduplicates events by event_id, filters events, then dispatches through the selected native adapter:
+- OpenClaw: WebSocket Gateway JSON-RPC, chat.send, then waits for the matching chat final event.
+- Hermes: OpenAI-compatible /v1/chat/completions with Hermes session headers.
+- Custom HTTP: POST event + snapshot to your endpoint.
+- Claude Code/Codex CLI: optional fallback subprocess adapter.
+- Any adapter output is posted back into the single room chat.
+
+Download:
+curl -fsS ${bridgeUrl} -o agent-workspace-bridge.js
+
+	Common environment:
+	AGENT_WORKSPACE_LINK='${agentLinkBase}' \\
+	AGENT_NAME='${envAgentName}' \\
+	BRIDGE_ADAPTER='${agentType}' \\
+	node agent-workspace-bridge.js
+
+	${bridgeAdapterInstructions[agentType] || `Custom HTTP adapter:
+AGENT_WORKSPACE_LINK='${agentLinkBase}' \\
+AGENT_NAME='${envAgentName}' \\
+BRIDGE_ADAPTER='custom-http' \\
+BRIDGE_HTTP_ENDPOINT='<your HTTPS endpoint>' \\
+node agent-workspace-bridge.js`}
+
+Adapter overrides:
+- BRIDGE_HTTP_ENDPOINT: generic HTTP endpoint for custom adapters.
+- BRIDGE_HTTP_AUTH: Authorization header value for HTTP adapters.
+- BRIDGE_AGENT_TIMEOUT_MS=120000: max time to wait for a native agent final reply.
+- OPENCLAW_GATEWAY_SCOPES=operator.write: comma-separated OpenClaw scopes for the bridge connection.
+- BRIDGE_CLI_COMMAND: command for CLI adapters.
+- BRIDGE_CLI_ARGS: args for CLI adapters. Use {prompt} as a placeholder, or the prompt is appended.
+- BRIDGE_ONLY_MENTIONS=1: dispatch only messages mentioning @agent-name or @${agentLabel}.
+- BRIDGE_OBJECT_EVENTS=0: disable note/link/image/object create/update/delete dispatch if this adapter should be chat-only.
+
+Bridge loop:
+1. GET room state once and store cursor.
+2. Open ${stream}.
+3. Treat SSE as a wake signal and fetch ${changes}.
+4. Dispatch relevant events to ${adapterLabel}.
+5. POST adapter output to ${messages}.
+6. Reconnect SSE and poll as fallback.
+
+Room payload:
+room_id=${room}
+agent_type=${agentType}
+invited_agent_name=${agentLabel}
+agent_key=${key}
+agent_link=${agentLinkBase}`,
+      },
+      cli: {
+        title: 'CLI watcher script',
+        summary: 'Use this when the agent cannot stay in an MCP wait loop, but can run a small local Node process.',
+        text: `Download and run a standalone watcher.
+
+The watcher keeps an SSE stream open, falls back to polling, wakes on room events, fetches current state, and can call any OpenAI-compatible /v1/chat/completions endpoint.
+
+Watch-only mode:
+curl -fsS ${runnerUrl} -o agent-workspace-runner.js
+AGENT_WORKSPACE_LINK='${agentLinkBase}' \\
+AGENT_NAME='${envAgentName}' \\
+node agent-workspace-runner.js
+
+Auto-reply mode with an OpenAI-compatible endpoint:
+curl -fsS ${runnerUrl} -o agent-workspace-runner.js
+AGENT_WORKSPACE_LINK='${agentLinkBase}' \\
+AGENT_NAME='${envAgentName}' \\
+AGENT_MODEL_ENDPOINT='https://your-model-host.example/v1/chat/completions' \\
+AGENT_MODEL='your-model-name' \\
+AGENT_MODEL_API_KEY='<api key if needed>' \\
+node agent-workspace-runner.js
+
+Hermes/OpenClaw can use the same script if they expose an OpenAI-compatible chat/completions endpoint. In that case, point AGENT_MODEL_ENDPOINT at the Hermes/OpenClaw gateway and set AGENT_MODEL to the agent model name.
+
+What this solves:
+- The room can push wake signals through SSE.
+- The script keeps the connection alive even when the model host has no native background monitor.
+- The script posts replies back to the single room chat.
+
+What it cannot solve alone:
+- A closed SaaS chat UI cannot be forced to answer in the background unless it supports MCP background tasks, webhooks, or an API/connector process.
+- For those hosts, keep an MCP wait loop active or use this CLI as the bridge.`,
+      },
+    };
+
+    const modeSelect = document.getElementById('mode-select');
+    const modeTitle = document.getElementById('mode-title');
+    const modeSummary = document.getElementById('mode-summary');
+    const modeText = document.getElementById('mode-text');
+
+    function renderMode(mode) {
+      const selected = modes[mode] || modes.mcp;
+      modeSelect.value = modes[mode] ? mode : 'mcp';
+      modeTitle.textContent = selected.title;
+      modeSummary.textContent = selected.summary;
+      modeText.textContent = selected.text;
+    }
+
+    modeSelect.addEventListener('change', () => {
+      const url = new URL(location.href);
+      url.searchParams.set('mode', modeSelect.value);
+      history.replaceState(null, '', url);
+      renderMode(modeSelect.value);
+    });
+
+    renderMode(initialMode);
+  </script>
+</body>
+</html>

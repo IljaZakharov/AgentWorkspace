@@ -1,0 +1,1945 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Agent Workspace</title>
+  <style>
+    * { box-sizing: border-box; }
+    html, body { margin: 0; height: 100%; }
+    body {
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      color: #202124;
+      background: #f7f4ee;
+      overflow: hidden;
+      --workspace-texture: url('/textures/127c6b68-700e-4099-a794-025dbda26074.jpg');
+    }
+    button, input, textarea { font: inherit; }
+    button {
+      border: 1px solid #cfc7ba;
+      background: #fffaf2;
+      color: #2f2a24;
+      border-radius: 8px;
+      padding: 8px 10px;
+      cursor: pointer;
+    }
+    button:hover { background: #fff2dc; }
+    button.primary { background: #1f6feb; border-color: #1f6feb; color: white; }
+    button.danger { color: #9a251f; }
+    input, textarea {
+      border: 1px solid #d7cec0;
+      border-radius: 8px;
+      background: #fffdfa;
+      color: #202124;
+      padding: 9px 10px;
+      outline: none;
+    }
+    input:focus, textarea:focus { border-color: #1f6feb; box-shadow: 0 0 0 2px rgba(31,111,235,.12); }
+    select {
+      border: 1px solid #cfc7ba;
+      background: #fffaf2;
+      color: #2f2a24;
+      border-radius: 8px;
+      padding: 8px 10px;
+      min-width: 130px;
+    }
+    #app {
+      height: 100%;
+      display: grid;
+      grid-template-rows: 54px 1fr;
+    }
+    #topbar {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 8px 12px;
+      border-bottom: 1px solid #ded5c8;
+      background: rgba(255, 250, 242, .94);
+      backdrop-filter: blur(16px);
+      min-width: 0;
+    }
+    #brand { font-weight: 750; letter-spacing: 0; white-space: nowrap; }
+    #room-select {
+      min-width: 180px;
+      max-width: 300px;
+      flex: 0 1 260px;
+    }
+    #status {
+      color: #6c6257;
+      font-size: 13px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      min-width: 80px;
+      flex: 1;
+    }
+    #status.good { color: #116329; }
+    #status.warn { color: #8a5a00; }
+    #status.error { color: #9a251f; }
+    #layout {
+      min-height: 0;
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 360px;
+    }
+    #workspace {
+      position: relative;
+      overflow: hidden;
+      background:
+        linear-gradient(rgba(247, 244, 238, .72), rgba(247, 244, 238, .72)),
+        linear-gradient(rgba(80, 67, 49, .045) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(80, 67, 49, .045) 1px, transparent 1px),
+        var(--workspace-texture),
+        #f7f4ee;
+      background-size: auto, 32px 32px, 32px 32px, cover, auto;
+      background-position: center;
+    }
+    #empty {
+      position: absolute;
+      left: 28px;
+      top: 24px;
+      color: #817568;
+      font-size: 14px;
+      pointer-events: none;
+    }
+    .card {
+      position: absolute;
+      display: flex;
+      flex-direction: column;
+      border: 1px solid rgba(91, 78, 60, .20);
+      border-radius: 8px;
+      background: #fffdfa;
+      box-shadow: 0 12px 32px rgba(61, 49, 34, .10);
+      overflow: hidden;
+      min-width: 180px;
+      min-height: 120px;
+    }
+    .card header {
+      height: 34px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 0 8px;
+      border-bottom: 1px solid #eee5d8;
+      background: #fff7ea;
+      cursor: grab;
+      user-select: none;
+    }
+    .card header:active { cursor: grabbing; }
+    .card-title {
+      flex: 1;
+      min-width: 0;
+      font-weight: 700;
+      font-size: 12px;
+      color: #554536;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .icon-btn {
+      width: 26px;
+      height: 26px;
+      padding: 0;
+      border: 0;
+      background: transparent;
+      border-radius: 6px;
+    }
+    .card-body {
+      flex: 1;
+      min-height: 0;
+      overflow: auto;
+      padding: 10px;
+      font-size: 14px;
+      line-height: 1.42;
+    }
+    .card-body.note-body {
+      overflow: hidden;
+    }
+    .card textarea {
+      display: block;
+      width: 100%;
+      height: 100%;
+      min-height: 0;
+      resize: none;
+      border: 0;
+      padding: 0;
+      background: transparent;
+      box-shadow: none;
+      line-height: 1.45;
+    }
+    .resize-handle {
+      position: absolute;
+      right: 0;
+      bottom: 0;
+      width: 18px;
+      height: 18px;
+      cursor: nwse-resize;
+      border-radius: 8px 0 8px 0;
+      background:
+        linear-gradient(135deg, transparent 0 45%, rgba(83, 72, 59, .34) 46% 52%, transparent 53%),
+        linear-gradient(135deg, transparent 0 62%, rgba(83, 72, 59, .24) 63% 69%, transparent 70%);
+    }
+    .markdown h1, .markdown h2, .markdown h3 { margin: 0 0 8px; line-height: 1.15; }
+    .markdown p { margin: 0 0 8px; }
+    .markdown code { background: #f1e8da; padding: 1px 4px; border-radius: 4px; }
+    .image-card img { width: 100%; height: 100%; object-fit: contain; display: block; }
+    .link-card {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .link-title-row {
+      display: flex;
+      align-items: flex-start;
+      gap: 7px;
+      min-width: 0;
+    }
+    .link-favicon {
+      width: 16px;
+      height: 16px;
+      margin-top: 2px;
+      flex: 0 0 auto;
+      object-fit: contain;
+    }
+    .link-card a { color: #1f6feb; font-weight: 700; text-decoration: none; overflow-wrap: anywhere; }
+    .link-card p { color: #61584e; margin: 0; }
+    .link-site { color: #827568; font-size: 12px; overflow-wrap: anywhere; }
+    .link-preview-image {
+      width: 100%;
+      max-height: 120px;
+      object-fit: cover;
+      border: 1px solid #eee3d4;
+      border-radius: 6px;
+      background: #f7f2ea;
+      flex: 0 0 auto;
+    }
+    .message-card.user { background: #eef5ff; }
+    .message-card.assistant { background: #effaf2; }
+    .todo-list { display: grid; gap: 7px; }
+    .todo-item { display: flex; gap: 8px; align-items: flex-start; color: #4d4034; }
+    .todo-item input { margin-top: 2px; }
+    .file-card { display: grid; gap: 8px; align-content: start; color: #5d5349; }
+    .file-card a { color: #1f6feb; font-weight: 700; text-decoration: none; overflow-wrap: anywhere; }
+    .file-meta { font-size: 12px; color: #76695d; }
+    .voice-card audio { width: 100%; }
+    .widget-card pre {
+      margin: 0;
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+      font: 12px/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    }
+    .canvas-card {
+      padding: 0;
+      background: #fbf7ef;
+    }
+    .canvas-card svg {
+      width: 100%;
+      height: 100%;
+      display: block;
+      background:
+        linear-gradient(rgba(80, 67, 49, .045) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(80, 67, 49, .045) 1px, transparent 1px),
+        #fbf7ef;
+      background-size: 24px 24px;
+    }
+    #side {
+      min-width: 0;
+      min-height: 0;
+      border-left: 1px solid #ded5c8;
+      background: #fffaf2;
+      display: grid;
+      grid-template-rows: auto auto 1fr auto;
+    }
+    .panel {
+      padding: 12px;
+      border-bottom: 1px solid #eee3d4;
+    }
+    .panel h2 {
+      font-size: 13px;
+      margin: 0 0 8px;
+      color: #4d4034;
+    }
+    #tools {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+    #link-row { display: flex; gap: 8px; margin-top: 8px; }
+    #link-input { min-width: 0; flex: 1; }
+    #participants,
+    #agent-links {
+      display: grid;
+      gap: 6px;
+      margin-bottom: 10px;
+    }
+    #participants.hidden,
+    #agent-links.hidden { display: none; }
+    #agent-toggle-row {
+      display: flex;
+      justify-content: flex-end;
+      margin: 0 0 8px;
+    }
+    #toggle-agents {
+      padding: 5px 8px;
+      font-size: 12px;
+    }
+    .participant-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      border: 1px solid #eadfce;
+      border-radius: 8px;
+      padding: 7px 8px;
+      background: #fffdfa;
+      font-size: 12px;
+    }
+    .participant-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #a8a096;
+      flex: 0 0 auto;
+    }
+    .participant-row.connected .participant-dot { background: #2da44e; }
+    .participant-main { min-width: 0; flex: 1; }
+    .participant-name { font-weight: 700; color: #4d4034; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .participant-meta { color: #76695d; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .participant-row button { padding: 4px 7px; font-size: 12px; }
+    #chat-log {
+      min-width: 0;
+      min-height: 0;
+      overflow: auto;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .chat-line {
+      min-width: 0;
+      max-width: 100%;
+      border: 1px solid #eee3d4;
+      border-radius: 8px;
+      padding: 8px 9px;
+      background: white;
+      font-size: 13px;
+      line-height: 1.38;
+      overflow-wrap: anywhere;
+      word-break: break-word;
+      white-space: normal;
+    }
+    .chat-line span {
+      display: block;
+      max-width: 100%;
+      overflow-wrap: anywhere;
+      word-break: break-word;
+      white-space: pre-wrap;
+    }
+    .chat-line strong { display: block; margin-bottom: 3px; font-size: 11px; color: #76695d; text-transform: uppercase; }
+    .chat-line.user { border-color: #cfe1ff; background: #f3f8ff; }
+    .chat-line.assistant { border-color: #cfead5; background: #f4fbf5; }
+    .chat-line.system { color: #675c52; background: #fbf5ec; }
+    #chat-form {
+      display: flex;
+      gap: 8px;
+      padding: 12px;
+      border-top: 1px solid #eee3d4;
+    }
+    #chat-input { min-width: 0; flex: 1; }
+    #drop-hint {
+      position: absolute;
+      inset: 16px;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      border: 2px dashed #1f6feb;
+      border-radius: 12px;
+      background: rgba(239, 246, 255, .76);
+      color: #174ea6;
+      font-weight: 750;
+      pointer-events: none;
+    }
+    body.dragging #drop-hint { display: flex; }
+    dialog {
+      width: min(420px, calc(100vw - 28px));
+      border: 1px solid #d7cec0;
+      border-radius: 8px;
+      padding: 0;
+      background: #fffdfa;
+      color: #202124;
+      box-shadow: 0 22px 70px rgba(43, 34, 22, .24);
+    }
+    dialog::backdrop { background: rgba(45, 38, 30, .32); }
+    .dialog-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 14px 16px;
+      border-bottom: 1px solid #eee3d4;
+      background: #fff7ea;
+      font-weight: 750;
+    }
+    .dialog-body {
+      display: grid;
+      gap: 12px;
+      padding: 16px;
+    }
+    .field {
+      display: grid;
+      gap: 6px;
+    }
+    .field label {
+      font-size: 12px;
+      font-weight: 750;
+      color: #665d53;
+    }
+    .field input,
+    .field select { width: 100%; }
+    .dialog-actions {
+      display: flex;
+      justify-content: flex-end;
+      gap: 8px;
+      padding: 0 16px 16px;
+    }
+    .form-error {
+      min-height: 18px;
+      color: #9a251f;
+      font-size: 12px;
+    }
+    @media (max-width: 920px) {
+      #layout { grid-template-columns: 1fr; grid-template-rows: minmax(0, 1fr) 42vh; }
+      #side { border-left: 0; border-top: 1px solid #ded5c8; }
+      #topbar { flex-wrap: wrap; height: auto; }
+      #app { grid-template-rows: auto 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <div id="app">
+    <header id="topbar">
+      <div id="brand">Agent Workspace</div>
+      <select id="room-select" title="Recent rooms"></select>
+      <button id="new-room">New Room</button>
+      <button id="delete-room" class="danger">Delete Room</button>
+      <select id="texture-select" title="Workspace texture"></select>
+      <button id="copy-room">Invite User</button>
+      <button id="copy-agent">Generate Agent Link</button>
+      <div id="status" class="warn">Starting...</div>
+    </header>
+    <main id="layout">
+      <section id="workspace">
+        <div id="empty">Add notes, links, images, or ask the connected agent to work with this table.</div>
+        <div id="drop-hint">Drop image onto workspace</div>
+      </section>
+      <aside id="side">
+        <section class="panel">
+          <h2>Objects</h2>
+          <div id="tools">
+            <button id="add-note">Plain Note</button>
+            <button id="add-md">Markdown</button>
+          </div>
+          <div id="link-row">
+            <input id="link-input" placeholder="Paste link">
+            <button id="add-link">Add</button>
+          </div>
+        </section>
+        <section class="panel">
+          <h2>Connect AI</h2>
+          <div id="agent-toggle-row">
+            <button id="toggle-agents" type="button">Hide Agents</button>
+          </div>
+          <div id="participants"></div>
+          <div id="agent-links"></div>
+        </section>
+        <div id="chat-log"></div>
+        <form id="chat-form">
+          <input id="chat-input" autocomplete="off" placeholder="Message the room">
+          <button class="primary" type="submit">Send</button>
+        </form>
+      </aside>
+    </main>
+  </div>
+
+  <dialog id="agent-invite-dialog">
+    <form id="agent-invite-form" method="dialog">
+      <div class="dialog-head">
+        <span>Invite Agent</span>
+        <button class="icon-btn" id="agent-invite-close" type="button" title="Close">×</button>
+      </div>
+      <div class="dialog-body">
+        <div class="field">
+          <label for="agent-name-input">Agent Name</label>
+          <input id="agent-name-input" autocomplete="off" maxlength="48" placeholder="Hermes research">
+        </div>
+        <div class="field">
+          <label for="agent-invite-type">Connection Type</label>
+          <select id="agent-invite-type"></select>
+        </div>
+        <div id="agent-invite-error" class="form-error"></div>
+      </div>
+      <div class="dialog-actions">
+        <button id="agent-invite-cancel" type="button">Cancel</button>
+        <button class="primary" type="submit">Generate Link</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script src="/voice-capture.js"></script>
+  <script src="/kokoro-player.js"></script>
+  <script>
+    const qs = new URLSearchParams(location.search);
+    const state = {
+      roomId: qs.get('room') || localStorage.getItem('voiceHubRoomId') || '',
+      roomKey: qs.get('key') || localStorage.getItem('voiceHubRoomKey') || '',
+      roomRole: qs.get('role') || localStorage.getItem('voiceHubRoomRole') || 'admin',
+      agentKey: localStorage.getItem('voiceHubAgentKey') || '',
+      agentUrl: localStorage.getItem('voiceHubAgentUrl') || '',
+      agentType: localStorage.getItem('voiceHubAgentType') || 'openclaw',
+      userInviteUrl: '',
+      objects: new Map(),
+      ws: null,
+      dragging: null,
+      streamingTurns: new Map(),
+      ttsTurns: new Map(),
+      pendingSaves: new Map(),
+      resizing: null,
+      participants: [],
+      agentLinks: [],
+      hideAgents: localStorage.getItem('voiceHubHideAgents') === '1',
+      rooms: [],
+      maxRooms: 5,
+    };
+    const textures = [
+      ['127c6b68-700e-4099-a794-025dbda26074.jpg', 'Canvas Warm'],
+      ['3518ef06-1aba-4a72-951a-7e890ad10e32.jpg', 'Canvas Stone'],
+      ['42097173-c55a-4990-9b75-527a394b0dcc.jpg', 'Desk Amber'],
+      ['5e4ae7cd-f501-4eac-8e61-fda5596d8c6e.jpg', 'Desk Soft'],
+      ['6c7dd44c-dc8f-4e6d-b73e-6ab0e63f4b59.jpg', 'Paper Grain'],
+      ['9a8a6395-4732-4c73-8284-fb7a3363fe2b.jpg', 'Paper Warm'],
+      ['grok-image-9e6c303d-9558-4736-bf28-ddcd18ba5a98.png', 'Studio Light'],
+      ['grok-image-dc4a58ba-6044-43d9-8629-258680a84580.png', 'Studio Slate'],
+    ];
+
+    const workspace = document.getElementById('workspace');
+    const empty = document.getElementById('empty');
+    const statusEl = document.getElementById('status');
+    const roomSelect = document.getElementById('room-select');
+    const chatLog = document.getElementById('chat-log');
+    const chatForm = document.getElementById('chat-form');
+    const chatInput = document.getElementById('chat-input');
+    const agentLinksEl = document.getElementById('agent-links');
+    const linkInput = document.getElementById('link-input');
+    const textureSelect = document.getElementById('texture-select');
+    const participantsEl = document.getElementById('participants');
+    const toggleAgentsBtn = document.getElementById('toggle-agents');
+    const agentInviteDialog = document.getElementById('agent-invite-dialog');
+    const agentInviteForm = document.getElementById('agent-invite-form');
+    const agentInviteClose = document.getElementById('agent-invite-close');
+    const agentInviteCancel = document.getElementById('agent-invite-cancel');
+    const agentNameInput = document.getElementById('agent-name-input');
+    const agentInviteType = document.getElementById('agent-invite-type');
+    const agentInviteError = document.getElementById('agent-invite-error');
+    const agentTypes = [
+      ['mcp', 'MCP'],
+      ['hermes', 'Hermes'],
+      ['openclaw', 'OpenClaw'],
+      ['claude-code', 'Claude Code'],
+      ['codex', 'Codex CLI'],
+      ['https', 'Custom HTTPS'],
+    ];
+    const inviteAgentTypes = [
+      ['openclaw', 'OpenClaw'],
+      ['hermes', 'Hermes'],
+      ['codex', 'Codex'],
+      ['claude-code', 'Claude Code'],
+    ];
+
+    function setStatus(text, cls = '') {
+      statusEl.textContent = text;
+      statusEl.className = cls;
+    }
+
+    function initTextures() {
+      const selected = localStorage.getItem('voiceHubTexture') || textures[0][0];
+      textureSelect.innerHTML = '';
+      for (const [file, label] of textures) {
+        const option = document.createElement('option');
+        option.value = file;
+        option.textContent = label;
+        option.selected = file === selected;
+        textureSelect.appendChild(option);
+      }
+      applyTexture(selected);
+    }
+
+    function applyTexture(file) {
+      document.body.style.setProperty('--workspace-texture', `url('/textures/${file}')`);
+      localStorage.setItem('voiceHubTexture', file);
+      textureSelect.value = file;
+    }
+
+    function initAgentInviteTypes() {
+      agentInviteType.innerHTML = '';
+      for (const [value, label] of inviteAgentTypes) {
+        const option = document.createElement('option');
+        option.value = value;
+        option.textContent = label;
+        option.selected = value === state.agentType;
+        agentInviteType.appendChild(option);
+      }
+      agentInviteType.value = inviteAgentTypes.some(([value]) => value === state.agentType) ? state.agentType : 'openclaw';
+    }
+
+    function agentTypeLabel(value) {
+      return agentTypes.find(([type]) => type === value)?.[1] || 'MCP';
+    }
+
+    function connectorModeForAgentType(value) {
+      if (value === 'mcp') return 'mcp';
+      if (value === 'https') return 'https';
+      return 'bridge';
+    }
+
+    function savedRoomAccess() {
+      let access = {};
+      try { access = JSON.parse(localStorage.getItem('voiceHubRoomAccess') || '{}') || {}; }
+      catch (_) { access = {}; }
+
+      try {
+        const legacyKeys = JSON.parse(localStorage.getItem('voiceHubRoomKeys') || '{}') || {};
+        for (const [roomId, key] of Object.entries(legacyKeys)) {
+          if (!access[roomId] && key) access[roomId] = { key, role: roomId === state.roomId ? state.roomRole : 'admin' };
+        }
+      } catch (_) {}
+
+      return access;
+    }
+
+    function roomAccess(roomId) {
+      return savedRoomAccess()[roomId] || null;
+    }
+
+    function saveRoomAccess(roomId, key, role = 'admin') {
+      if (!roomId || !key) return;
+      const access = savedRoomAccess();
+      access[roomId] = { key, role: role || 'admin' };
+      localStorage.setItem('voiceHubRoomAccess', JSON.stringify(access));
+      const legacyKeys = {};
+      for (const [id, entry] of Object.entries(access)) legacyKeys[id] = entry.key;
+      localStorage.setItem('voiceHubRoomKeys', JSON.stringify(legacyKeys));
+    }
+
+    function rememberCurrentRoom() {
+      localStorage.setItem('voiceHubRoomId', state.roomId);
+      localStorage.setItem('voiceHubRoomKey', state.roomKey);
+      localStorage.setItem('voiceHubRoomRole', state.roomRole);
+      saveRoomAccess(state.roomId, state.roomKey, state.roomRole);
+    }
+
+    function removeRoomAccess(roomId) {
+      const access = savedRoomAccess();
+      delete access[roomId];
+      localStorage.setItem('voiceHubRoomAccess', JSON.stringify(access));
+      const legacyKeys = {};
+      for (const [id, entry] of Object.entries(access)) legacyKeys[id] = entry.key;
+      localStorage.setItem('voiceHubRoomKeys', JSON.stringify(legacyKeys));
+    }
+
+    function api(path, options = {}) {
+      const sep = path.includes('?') ? '&' : '?';
+      const withKey = `${path}${sep}key=${encodeURIComponent(state.roomKey)}`;
+      return fetch(withKey, {
+        ...options,
+        headers: {
+          'Content-Type': 'application/json',
+          ...(options.headers || {}),
+        },
+      }).then(async (res) => {
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || data.ok === false) throw new Error(data.error || `HTTP ${res.status}`);
+        return data;
+      });
+    }
+
+    async function refreshRooms() {
+      const res = await fetch('/api/rooms?limit=60');
+      const data = await res.json();
+      if (!res.ok || !data.ok) throw new Error(data.error || 'failed to list rooms');
+      state.rooms = data.rooms || [];
+      state.maxRooms = data.maxRooms || 5;
+      renderRoomSelect();
+    }
+
+    function renderRoomSelect() {
+      roomSelect.innerHTML = '';
+      if (!state.rooms.length) {
+        const option = document.createElement('option');
+        option.textContent = 'No rooms yet';
+        option.value = '';
+        roomSelect.appendChild(option);
+        return;
+      }
+      const access = savedRoomAccess();
+      for (const room of state.rooms) {
+        const option = document.createElement('option');
+        option.value = room.id;
+        option.textContent = `${room.title || 'Untitled room'} · ${new Date(room.updatedAt || room.createdAt).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}`;
+        if (!access[room.id] && room.id !== state.roomId) option.disabled = true;
+        option.selected = room.id === state.roomId;
+        roomSelect.appendChild(option);
+      }
+    }
+
+    async function ensureRoom(forceNew = false) {
+      if (!forceNew && state.roomId && state.roomKey) {
+        state.roomRole = qs.get('role') || roomAccess(state.roomId)?.role || state.roomRole || 'admin';
+        rememberCurrentRoom();
+        await refreshRooms().catch(() => {});
+        const snapshot = await api(`/api/rooms/${encodeURIComponent(state.roomId)}`);
+        applySnapshot(snapshot);
+        connectWs();
+        return;
+      }
+      const res = await fetch('/api/rooms', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ title: typeof forceNew === 'string' ? forceNew : 'Workspace' }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.ok) throw new Error(data.error || 'failed to create room');
+      state.roomId = data.room.id;
+      state.roomKey = data.browserKey;
+      state.roomRole = 'admin';
+      state.agentKey = data.agentKey;
+      state.agentUrl = data.agentUrl;
+      state.agentType = data.agentType || 'mcp';
+      rememberCurrentRoom();
+      localStorage.setItem('voiceHubAgentKey', state.agentKey);
+      localStorage.setItem('voiceHubAgentUrl', state.agentUrl);
+      localStorage.setItem('voiceHubAgentType', state.agentType);
+      history.replaceState(null, '', `/?room=${encodeURIComponent(state.roomId)}&key=${encodeURIComponent(state.roomKey)}`);
+      applySnapshot({ room: data.room, objects: [], events: [], participants: [] });
+      updateAgentLink();
+      await refreshRooms().catch(() => {});
+      connectWs();
+    }
+
+    function applySnapshot(snapshot) {
+      if (snapshot.room?.id) {
+        state.roomId = snapshot.room.id;
+        renderRoomSelect();
+      }
+      state.objects.clear();
+      state.streamingTurns.clear();
+      workspace.querySelectorAll('.card').forEach((node) => node.remove());
+      chatLog.innerHTML = '';
+      for (const object of snapshot.objects || []) upsertObject(object, false);
+      for (const event of snapshot.events || []) {
+        if (event.type === 'text' || event.type === 'response') {
+          const payload = event.payload || {};
+          addChat(payload.role || (event.type === 'response' ? 'assistant' : 'user'), payload.text || '', payload.actorName || event.actor?.name || '');
+        }
+      }
+      updateEmpty();
+      state.participants = snapshot.participants || [];
+      renderParticipants();
+      refreshAgentLinks().catch(() => {});
+      updateAgentLink();
+      document.getElementById('copy-agent').disabled = state.roomRole !== 'admin';
+      document.getElementById('copy-room').disabled = state.roomRole !== 'admin';
+    }
+
+    function connectWs() {
+      if (state.ws) state.ws.close();
+      const protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
+      const url = `${protocol}//${location.host}/ws/${encodeURIComponent(state.roomId)}?key=${encodeURIComponent(state.roomKey)}`;
+      const ws = new WebSocket(url);
+      state.ws = ws;
+      setStatus('Connecting...', 'warn');
+      ws.onopen = () => {
+        setStatus('Connected', 'good');
+        sendWs({ type: 'hello', kind: 'browser', name: 'Browser workspace', capabilities: { workspace: true, text: true } });
+      };
+      ws.onclose = () => {
+        setStatus('Disconnected. Reconnecting...', 'error');
+        setTimeout(() => { if (state.ws === ws) connectWs(); }, 1500);
+      };
+      ws.onerror = () => setStatus('WebSocket error', 'error');
+      ws.onmessage = async (event) => {
+        const msg = JSON.parse(typeof event.data === 'string' ? event.data : await event.data.text());
+        handleRoomMessage(msg);
+      };
+    }
+
+    function sendWs(payload) {
+      if (state.ws?.readyState === WebSocket.OPEN) state.ws.send(JSON.stringify(payload));
+    }
+
+    function handleRoomMessage(msg) {
+      if (msg.type === 'room_snapshot') {
+        applySnapshot(msg);
+      } else if (msg.type === 'table_object_create') {
+        upsertObject(msg.object, false);
+      } else if (msg.type === 'table_object_create_ack') {
+        upsertObject(msg.object, false);
+      } else if (msg.type === 'table_object_update') {
+        upsertObject(msg.object, false);
+      } else if (msg.type === 'table_object_delete') {
+        removeObject(msg.objectId);
+      } else if (msg.type === 'text') {
+        addChat(msg.role || 'user', msg.text || '', msg.actorName || msg.name || '');
+      } else if (msg.type === 'response_start') {
+        startStreamingChat(msg.turnId, msg.actorName || msg.name || '');
+        startBrowserTtsTurn(msg.turnId, msg.actorName || msg.name || '', 'response_delta');
+      } else if (msg.type === 'response_delta') {
+        appendStreamingChat(msg.turnId, msg.delta || msg.text || '', msg.actorName || msg.name || '');
+        queueBrowserTtsText(msg.turnId, msg.delta || msg.text || '', msg.actorName || msg.name || '', 'response_delta');
+      } else if (msg.type === 'response_done') {
+        finishStreamingChat(msg.turnId, msg.text || '', msg.actorName || msg.name || '');
+        finishBrowserTtsTurn(msg.turnId, msg.actorName || msg.name || '', 'response_delta');
+      } else if (msg.type === 'tts_start') {
+        startBrowserTtsTurn(msg.turnId, msg.actorName || msg.name || '', 'tts_chunk');
+      } else if (msg.type === 'tts_chunk') {
+        queueBrowserTtsText(msg.turnId, msg.text || msg.delta || '', msg.actorName || msg.name || '', 'tts_chunk', Boolean(msg.final));
+      } else if (msg.type === 'tts_done') {
+        finishBrowserTtsTurn(msg.turnId, msg.actorName || msg.name || '', 'tts_chunk');
+      } else if (msg.type === 'response') {
+        addChat('assistant', msg.text || '', msg.actorName || msg.name || '');
+      } else if (msg.type === 'agent_status') {
+        renderParticipants();
+      } else if (msg.type === 'thinking') {
+        setStatus(msg.label || msg.phase || 'Agent thinking', 'warn');
+      } else if (msg.type === 'participants') {
+        state.participants = msg.participants || [];
+        renderParticipants();
+      } else if (msg.type === 'room_update') {
+        refreshRooms().catch(() => {});
+      } else if (msg.type === 'room_deleted') {
+        addChat('system', 'This room was deleted.');
+        setStatus('Room deleted', 'error');
+        refreshRooms().catch(() => {});
+      } else if (msg.type === 'error') {
+        addChat('system', msg.message || 'Unknown error');
+        setStatus(msg.message || 'Error', 'error');
+      }
+    }
+
+    function objectTitle(object) {
+      if (object.type === 'markdown_note') return 'Markdown';
+      if (object.type === 'plain_note') return 'Note';
+      if (object.type === 'image') return object.content?.name || 'Image';
+      if (object.type === 'file') return object.content?.name || object.content?.fileName || 'File';
+      if (object.type === 'link') return object.content?.title || 'Link';
+      if (object.type === 'todo') return object.content?.title || 'Todo';
+      if (object.type === 'voice_clip') return object.content?.name || 'Voice Clip';
+      if (object.type === 'pdf') return object.content?.filename || object.content?.name || 'PDF';
+      if (object.type === 'widget') return object.content?.title || object.content?.widgetName || 'Widget';
+      if (object.type === 'canvas') return object.content?.title || 'Canvas';
+      if (object.type === 'message') return object.content?.role === 'assistant' ? 'Assistant' : 'Message';
+      return object.type;
+    }
+
+    function upsertObject(object, save = true) {
+      if (!object || object.type === 'message') return;
+      state.objects.set(object.id, object);
+      let el = document.querySelector(`[data-object-id="${CSS.escape(object.id)}"]`);
+      if (!el) {
+        el = document.createElement('article');
+        el.className = 'card';
+        el.dataset.objectId = object.id;
+        el.innerHTML = '<header><div class="card-title"></div><button class="icon-btn danger" title="Delete">×</button></header><div class="card-body"></div><div class="resize-handle" title="Resize"></div>';
+        el.querySelector('header').addEventListener('pointerdown', (event) => startDrag(event, object.id));
+        el.querySelector('.danger').addEventListener('click', () => deleteObject(object.id));
+        el.querySelector('.resize-handle').addEventListener('pointerdown', (event) => startResize(event, object.id));
+        workspace.appendChild(el);
+      }
+      el.style.left = `${object.x || 80}px`;
+      el.style.top = `${object.y || 80}px`;
+      el.style.width = `${object.width || 280}px`;
+      el.style.height = `${object.height || 180}px`;
+      el.style.zIndex = object.zIndex || 1;
+      el.querySelector('.card-title').textContent = objectTitle(object);
+      renderBody(el.querySelector('.card-body'), object);
+      updateEmpty();
+      if (save) persistObject(object);
+    }
+
+    function renderBody(body, object) {
+      body.className = `card-body ${object.type === 'link' ? 'link-card' : ''} ${object.type === 'image' ? 'image-card' : ''} ${object.type === 'message' ? `message-card ${object.content?.role || ''}` : ''}`;
+      if (object.type === 'plain_note' || object.type === 'markdown_note') body.classList.add('note-body');
+      body.onpointerdown = (event) => event.stopPropagation();
+      if (object.type === 'plain_note' || object.type === 'markdown_note') {
+        let textarea = body.querySelector('textarea');
+        if (!textarea || body.dataset.objectType !== object.type) {
+          body.innerHTML = '';
+          textarea = document.createElement('textarea');
+          textarea.placeholder = object.type === 'markdown_note' ? '# Markdown note' : 'Plain note';
+          textarea.addEventListener('pointerdown', (event) => event.stopPropagation());
+          textarea.addEventListener('click', (event) => event.stopPropagation());
+          textarea.addEventListener('input', () => {
+            const current = state.objects.get(object.id) || object;
+            current.content = { ...current.content, text: textarea.value };
+            state.objects.set(current.id, current);
+            scheduleSave(current);
+          });
+          body.append(textarea);
+        }
+        body.dataset.objectType = object.type;
+        const nextText = object.content?.text || '';
+        if (document.activeElement === textarea) {
+          object.content = { ...object.content, text: textarea.value };
+          state.objects.set(object.id, object);
+        } else if (textarea.value !== nextText) {
+          textarea.value = nextText;
+        }
+      } else if (object.type === 'image') {
+        body.innerHTML = '';
+        body.dataset.objectType = object.type;
+        const img = document.createElement('img');
+        img.src = object.content?.url || object.content?.pixelUrl || object.content?.pixel_url || '';
+        img.alt = object.content?.name || 'Workspace image';
+        body.append(img);
+      } else if (object.type === 'file') {
+        body.innerHTML = '';
+        body.dataset.objectType = object.type;
+        body.classList.add('file-card');
+        const content = object.content || {};
+        const link = document.createElement('a');
+        link.href = content.contentUrl || content.content_url || content.url || '#';
+        link.target = '_blank';
+        link.rel = 'noopener noreferrer';
+        link.textContent = content.name || content.fileName || 'Open file';
+        const meta = document.createElement('div');
+        meta.className = 'file-meta';
+        meta.textContent = [content.contentType, formatBytes(content.size)].filter(Boolean).join(' · ') || 'R2-backed file';
+        body.append(link, meta);
+      } else if (object.type === 'link') {
+        body.innerHTML = '';
+        body.dataset.objectType = object.type;
+        const content = object.content || {};
+        if (content.image) {
+          const previewImage = document.createElement('img');
+          previewImage.className = 'link-preview-image';
+          previewImage.src = content.image;
+          previewImage.alt = content.title || content.url || 'Link preview';
+          previewImage.loading = 'lazy';
+          previewImage.addEventListener('error', () => previewImage.remove());
+          body.append(previewImage);
+        }
+        const titleRow = document.createElement('div');
+        titleRow.className = 'link-title-row';
+        if (content.favicon) {
+          const favicon = document.createElement('img');
+          favicon.className = 'link-favicon';
+          favicon.src = content.favicon;
+          favicon.alt = '';
+          favicon.addEventListener('error', () => favicon.remove());
+          titleRow.append(favicon);
+        }
+        const a = document.createElement('a');
+        a.href = content.url || '#';
+        a.target = '_blank';
+        a.rel = 'noopener noreferrer';
+        a.textContent = content.title || content.url || 'Link';
+        titleRow.append(a);
+        const p = document.createElement('p');
+        p.textContent = content.description || `Preview resolved by ${content.resolvedBy || 'browser'}`;
+        const site = document.createElement('div');
+        site.className = 'link-site';
+        site.textContent = content.siteName || content.url || '';
+        body.append(titleRow, p, site);
+      } else if (object.type === 'todo') {
+        body.innerHTML = '';
+        body.dataset.objectType = object.type;
+        const list = document.createElement('div');
+        list.className = 'todo-list';
+        const items = Array.isArray(object.content?.items) ? object.content.items : [];
+        for (const [index, item] of items.entries()) {
+          const label = document.createElement('label');
+          label.className = 'todo-item';
+          const checkbox = document.createElement('input');
+          checkbox.type = 'checkbox';
+          checkbox.checked = Boolean(item.done);
+          checkbox.addEventListener('change', () => {
+            const current = state.objects.get(object.id) || object;
+            const nextItems = (current.content?.items || []).map((existing, i) => (
+              i === index ? { ...existing, done: checkbox.checked } : existing
+            ));
+            current.content = { ...current.content, items: nextItems };
+            state.objects.set(current.id, current);
+            scheduleSave(current);
+          });
+          const span = document.createElement('span');
+          span.textContent = item.text || `Item ${index + 1}`;
+          label.append(checkbox, span);
+          list.append(label);
+        }
+        if (!items.length) {
+          const emptyTodo = document.createElement('div');
+          emptyTodo.className = 'file-meta';
+          emptyTodo.textContent = 'No todo items';
+          list.append(emptyTodo);
+        }
+        body.append(list);
+      } else if (object.type === 'pdf') {
+        body.innerHTML = '';
+        body.dataset.objectType = object.type;
+        body.classList.add('file-card');
+        const content = object.content || {};
+        const link = document.createElement('a');
+        link.href = content.contentUrl || content.content_url || '#';
+        link.target = '_blank';
+        link.rel = 'noopener noreferrer';
+        link.textContent = content.filename || content.name || 'Open PDF';
+        const meta = document.createElement('div');
+        meta.className = 'file-meta';
+        const parts = [];
+        if (content.pages) parts.push(`${content.pages} page${Number(content.pages) === 1 ? '' : 's'}`);
+        if (content.size) parts.push(formatBytes(content.size));
+        meta.textContent = parts.join(' · ') || 'PDF document';
+        body.append(link, meta);
+      } else if (object.type === 'voice_clip') {
+        body.innerHTML = '';
+        body.dataset.objectType = object.type;
+        body.classList.add('file-card', 'voice-card');
+        const content = object.content || {};
+        const transcript = document.createElement('div');
+        transcript.textContent = content.transcript || content.text || 'Voice clip';
+        const meta = document.createElement('div');
+        meta.className = 'file-meta';
+        const parts = [];
+        if (content.durationMs) parts.push(formatDuration(content.durationMs));
+        if (content.size) parts.push(formatBytes(content.size));
+        meta.textContent = parts.join(' · ') || 'Audio';
+        body.append(transcript, meta);
+        const src = content.contentUrl || content.content_url || content.url || '';
+        if (src) {
+          const audio = document.createElement('audio');
+          audio.controls = true;
+          audio.preload = 'metadata';
+          audio.src = src;
+          body.append(audio);
+        }
+      } else if (object.type === 'canvas') {
+        body.innerHTML = '';
+        body.dataset.objectType = object.type;
+        body.classList.add('canvas-card');
+        body.append(renderCanvasSvg(object));
+      } else if (object.type === 'widget') {
+        body.innerHTML = '';
+        body.dataset.objectType = object.type;
+        body.classList.add('widget-card');
+        const title = document.createElement('div');
+        title.className = 'file-meta';
+        title.textContent = object.content?.widgetName || 'Widget payload';
+        const pre = document.createElement('pre');
+        pre.textContent = JSON.stringify(object.content || {}, null, 2);
+        body.append(title, pre);
+      } else if (object.type === 'message') {
+        body.innerHTML = '';
+        body.dataset.objectType = object.type;
+        const strong = document.createElement('strong');
+        strong.textContent = object.content?.role || 'message';
+        const div = document.createElement('div');
+        div.textContent = object.content?.text || '';
+        body.append(strong, div);
+      } else {
+        body.innerHTML = '';
+        body.dataset.objectType = object.type;
+        body.textContent = JSON.stringify(object.content || {}, null, 2);
+      }
+    }
+
+    function markdownToHtml(text) {
+      const escaped = escapeHtml(text || '');
+      return escaped
+        .replace(/^### (.*)$/gm, '<h3>$1</h3>')
+        .replace(/^## (.*)$/gm, '<h2>$1</h2>')
+        .replace(/^# (.*)$/gm, '<h1>$1</h1>')
+        .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')
+        .replace(/`([^`]+)`/g, '<code>$1</code>')
+        .split(/\n{2,}/).map((block) => /^<h[123]/.test(block) ? block : `<p>${block.replace(/\n/g, '<br>')}</p>`).join('');
+    }
+
+    function escapeHtml(text) {
+      return String(text).replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+    }
+
+    function formatBytes(bytes) {
+      const value = Number(bytes);
+      if (!Number.isFinite(value) || value <= 0) return '';
+      if (value < 1024) return `${value} B`;
+      if (value < 1024 * 1024) return `${Math.round(value / 1024)} KB`;
+      return `${(value / (1024 * 1024)).toFixed(1)} MB`;
+    }
+
+    function formatDuration(ms) {
+      const value = Number(ms);
+      if (!Number.isFinite(value) || value <= 0) return '';
+      const seconds = Math.round(value / 1000);
+      const minutes = Math.floor(seconds / 60);
+      const rest = seconds % 60;
+      return minutes ? `${minutes}:${String(rest).padStart(2, '0')}` : `${seconds}s`;
+    }
+
+    function objectTypeForFile(file) {
+      if (file.type.startsWith('image/')) return 'image';
+      if (file.type === 'application/pdf') return 'pdf';
+      if (file.type.startsWith('audio/')) return 'voice_clip';
+      return 'file';
+    }
+
+    function optionsForFileObject(type) {
+      if (type === 'image') return { width: 340, height: 260 };
+      if (type === 'pdf') return { width: 420, height: 520 };
+      if (type === 'voice_clip') return { width: 280, height: 140 };
+      return { width: 340, height: 170 };
+    }
+
+    function contentForFileObject(file, content, type) {
+      if (type === 'pdf') return { ...content, filename: file.name || content.name || 'Document.pdf' };
+      if (type === 'voice_clip') return { ...content, transcript: content.transcript || '', durationMs: content.durationMs || null };
+      return content;
+    }
+
+    async function addFileToWorkspace(file) {
+      const type = objectTypeForFile(file);
+      const content = await uploadFileToR2(file, 'objects');
+      if (!content.name) content.name = file.name || 'Upload';
+      await createObject(newObject(type, contentForFileObject(file, content, type), optionsForFileObject(type)));
+    }
+
+    function renderCanvasSvg(object) {
+      const content = object.content || {};
+      const width = Math.max(160, Number(content.width || object.width || 520));
+      const height = Math.max(120, Number(content.height || object.height || 360));
+      const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+      svg.setAttribute('viewBox', `0 0 ${width} ${height}`);
+      svg.setAttribute('role', 'img');
+      svg.setAttribute('aria-label', content.title || 'Canvas diagram');
+      const elements = Array.isArray(content.elements) ? content.elements : [];
+      for (const element of elements.slice(0, 120)) {
+        const node = canvasElementNode(element);
+        if (node) svg.append(node);
+      }
+      if (!elements.length) {
+        const text = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+        text.setAttribute('x', '18');
+        text.setAttribute('y', '32');
+        text.setAttribute('fill', '#76695d');
+        text.setAttribute('font-size', '14');
+        text.textContent = content.title || 'Empty canvas';
+        svg.append(text);
+      }
+      return svg;
+    }
+
+    function canvasElementNode(element = {}) {
+      const type = String(element.type || 'rect').toLowerCase();
+      const stroke = element.stroke || '#54483b';
+      const fill = element.fill || (type === 'text' || type === 'line' ? 'none' : '#fffdfa');
+      if (type === 'text') {
+        const text = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+        text.setAttribute('x', Number(element.x || 0));
+        text.setAttribute('y', Number(element.y || 0));
+        text.setAttribute('fill', element.fill || '#302820');
+        text.setAttribute('font-size', Number(element.fontSize || 14));
+        text.textContent = String(element.text || '').slice(0, 300);
+        return text;
+      }
+      if (type === 'line') {
+        const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+        line.setAttribute('x1', Number(element.x1 ?? element.x ?? 0));
+        line.setAttribute('y1', Number(element.y1 ?? element.y ?? 0));
+        line.setAttribute('x2', Number(element.x2 ?? 80));
+        line.setAttribute('y2', Number(element.y2 ?? 80));
+        line.setAttribute('stroke', stroke);
+        line.setAttribute('stroke-width', Number(element.strokeWidth || 2));
+        return line;
+      }
+      if (type === 'ellipse') {
+        const ellipse = document.createElementNS('http://www.w3.org/2000/svg', 'ellipse');
+        ellipse.setAttribute('cx', Number(element.cx ?? element.x ?? 60));
+        ellipse.setAttribute('cy', Number(element.cy ?? element.y ?? 40));
+        ellipse.setAttribute('rx', Number(element.rx ?? element.width ?? 48));
+        ellipse.setAttribute('ry', Number(element.ry ?? element.height ?? 28));
+        ellipse.setAttribute('fill', fill);
+        ellipse.setAttribute('stroke', stroke);
+        ellipse.setAttribute('stroke-width', Number(element.strokeWidth || 2));
+        return ellipse;
+      }
+      const rect = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+      rect.setAttribute('x', Number(element.x || 0));
+      rect.setAttribute('y', Number(element.y || 0));
+      rect.setAttribute('width', Number(element.width || 120));
+      rect.setAttribute('height', Number(element.height || 72));
+      rect.setAttribute('rx', Number(element.rx || 6));
+      rect.setAttribute('fill', fill);
+      rect.setAttribute('stroke', stroke);
+      rect.setAttribute('stroke-width', Number(element.strokeWidth || 2));
+      return rect;
+    }
+
+    function newObject(type, content = {}, options = {}) {
+      const count = state.objects.size;
+      return {
+        type,
+        x: 64 + (count % 4) * 28,
+        y: 54 + (count % 5) * 26,
+        width: options.width || 300,
+        height: options.height || 190,
+        content,
+        metadata: options.metadata || {},
+      };
+    }
+
+    async function createObject(object) {
+      const saved = await api(`/api/rooms/${encodeURIComponent(state.roomId)}/objects`, {
+        method: 'POST',
+        body: JSON.stringify({ object, actorName: 'browser' }),
+      });
+      upsertObject(saved.object, false);
+      return saved.object;
+    }
+
+    function persistObject(object) {
+      if (!object.id) return;
+      api(`/api/rooms/${encodeURIComponent(state.roomId)}/objects/${encodeURIComponent(object.id)}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ patch: object, expectedVersion: object.version || null, actorName: 'browser' }),
+      }).catch((error) => setStatus(error.message, 'error'));
+    }
+
+    function scheduleSave(object) {
+      clearTimeout(state.pendingSaves.get(object.id));
+      state.pendingSaves.set(object.id, setTimeout(() => {
+        state.pendingSaves.delete(object.id);
+        persistObject(object);
+      }, 350));
+    }
+
+    async function deleteObject(objectId) {
+      removeObject(objectId);
+      sendWs({ type: 'table_object_delete', objectId, actorName: 'browser' });
+      await api(`/api/rooms/${encodeURIComponent(state.roomId)}/objects/${encodeURIComponent(objectId)}`, { method: 'DELETE' }).catch(() => {});
+    }
+
+    function removeObject(objectId) {
+      state.objects.delete(objectId);
+      document.querySelector(`[data-object-id="${CSS.escape(objectId)}"]`)?.remove();
+      updateEmpty();
+    }
+
+    function updateEmpty() {
+      empty.style.display = state.objects.size ? 'none' : 'block';
+    }
+
+    function applyAgentVisibility() {
+      participantsEl.classList.toggle('hidden', state.hideAgents);
+      agentLinksEl.classList.toggle('hidden', state.hideAgents);
+      toggleAgentsBtn.textContent = state.hideAgents ? 'Show Agents' : 'Hide Agents';
+      toggleAgentsBtn.title = state.hideAgents ? 'Show connected agents and guests' : 'Hide connected agents and guests';
+      localStorage.setItem('voiceHubHideAgents', state.hideAgents ? '1' : '0');
+    }
+
+    function renderParticipants() {
+      const connected = state.participants.filter((p) => p.connected);
+      const agents = connected.filter((p) => p.kind === 'agent');
+      const users = connected.filter((p) => p.kind === 'browser' || p.kind === 'guest');
+      setStatus(`Room connected · ${agents.length} agent${agents.length === 1 ? '' : 's'} · ${users.length} user${users.length === 1 ? '' : 's'} · ${state.roomRole === 'admin' ? 'admin' : 'guest'}`, agents.length ? 'good' : 'warn');
+      const rows = state.participants
+        .filter((p) => p.connected && (p.kind === 'agent' || p.kind === 'guest' || p.role === 'guest'))
+        .sort((a, b) => Number(b.connected) - Number(a.connected) || String(b.lastSeenAt || '').localeCompare(String(a.lastSeenAt || '')));
+      participantsEl.innerHTML = '';
+      if (!rows.length) {
+        const row = document.createElement('div');
+        row.className = 'participant-row';
+        row.innerHTML = '<span class="participant-dot"></span><div class="participant-main"><div class="participant-name">No agents or guests connected</div><div class="participant-meta">Use invite links to add them</div></div>';
+        participantsEl.appendChild(row);
+        applyAgentVisibility();
+        return;
+      }
+      for (const participant of rows) {
+        const row = document.createElement('div');
+        row.className = `participant-row ${participant.connected ? 'connected' : ''}`;
+        const role = participant.role || participant.kind;
+        const caps = participant.capabilities || {};
+        const metaParts = [participant.connected ? 'online' : 'offline', role];
+        if (participant.kind === 'agent' && caps.adapter) metaParts.push(caps.adapter);
+        if (participant.kind === 'agent' && caps.status) metaParts.push(caps.status);
+        if (participant.kind === 'agent' && Number.isFinite(Number(caps.cursor))) metaParts.push(`cursor ${caps.cursor}`);
+        if (participant.kind === 'agent' && Number(caps.queueLength) > 0) metaParts.push(`queue ${caps.queueLength}`);
+        row.innerHTML = '<span class="participant-dot"></span><div class="participant-main"><div class="participant-name"></div><div class="participant-meta"></div></div>';
+        row.title = participant.id || '';
+        row.querySelector('.participant-name').textContent = participant.name || (participant.kind === 'agent' ? 'Agent' : 'Guest');
+        row.querySelector('.participant-meta').textContent = metaParts.join(' · ');
+        if (participant.connected && state.roomRole === 'admin') {
+          const kick = document.createElement('button');
+          kick.className = 'danger';
+          kick.type = 'button';
+          kick.textContent = 'Kick';
+          kick.addEventListener('click', () => kickParticipant(participant.id));
+          row.appendChild(kick);
+        }
+        participantsEl.appendChild(row);
+      }
+      applyAgentVisibility();
+    }
+
+    async function kickParticipant(participantId) {
+      await api(`/api/rooms/${encodeURIComponent(state.roomId)}/participants/${encodeURIComponent(participantId)}/kick`, {
+        method: 'POST',
+        body: JSON.stringify({}),
+      }).catch((error) => setStatus(error.message, 'error'));
+    }
+
+    function renderAgentLinks() {
+      agentLinksEl.innerHTML = '';
+      if (state.roomRole !== 'admin') {
+        applyAgentVisibility();
+        return;
+      }
+      const links = (state.agentLinks || []).filter((link) => !link.revokedAt);
+      for (const link of links) {
+        const row = document.createElement('div');
+        row.className = 'participant-row connected';
+        row.innerHTML = '<span class="participant-dot"></span><div class="participant-main"><div class="participant-name"></div><div class="participant-meta"></div></div>';
+        row.title = link.id || '';
+        row.querySelector('.participant-name').textContent = link.label
+          ? `${link.label} · ${agentTypeLabel(link.agentType || 'mcp')}`
+          : `${agentTypeLabel(link.agentType || 'mcp')} link`;
+        row.querySelector('.participant-meta').textContent = `created ${new Date(link.createdAt).toLocaleString()}`;
+        const revoke = document.createElement('button');
+        revoke.className = 'danger';
+        revoke.type = 'button';
+        revoke.textContent = 'Disable';
+        revoke.addEventListener('click', () => revokeAgentLink(link.id));
+        row.appendChild(revoke);
+        agentLinksEl.appendChild(row);
+      }
+      applyAgentVisibility();
+    }
+
+    async function refreshAgentLinks() {
+      if (state.roomRole !== 'admin' || !state.roomId || !state.roomKey) {
+        state.agentLinks = [];
+        renderAgentLinks();
+        return;
+      }
+      const res = await api(`/api/rooms/${encodeURIComponent(state.roomId)}/agent-links`);
+      state.agentLinks = res.agentLinks || [];
+      renderAgentLinks();
+    }
+
+    async function revokeAgentLink(keyId) {
+      if (!window.confirm('Disable this agent link? The token cannot be used again.')) return;
+      try {
+        const res = await api(`/api/rooms/${encodeURIComponent(state.roomId)}/agent-links/${encodeURIComponent(keyId)}`, {
+          method: 'DELETE',
+        });
+        if (res.agentLink?.label && res.agentLink.label === state.agentLabel) {
+          state.agentKey = '';
+          state.agentUrl = '';
+          state.agentLabel = '';
+          localStorage.removeItem('voiceHubAgentKey');
+          localStorage.removeItem('voiceHubAgentUrl');
+        }
+        await refreshAgentLinks();
+        setStatus(`Agent link disabled · disconnected ${res.disconnected || 0}`, 'good');
+      } catch (error) {
+        setStatus(error.message, 'error');
+      }
+    }
+
+    function startDrag(event, objectId) {
+      if (event.target.closest('button')) return;
+      const object = state.objects.get(objectId);
+      if (!object) return;
+      const rect = workspace.getBoundingClientRect();
+      state.dragging = {
+        object,
+        offsetX: event.clientX - rect.left - object.x,
+        offsetY: event.clientY - rect.top - object.y,
+      };
+      event.currentTarget.setPointerCapture(event.pointerId);
+    }
+
+    window.addEventListener('pointermove', (event) => {
+      if (state.resizing) {
+        const { object, startX, startY, startWidth, startHeight } = state.resizing;
+        object.width = Math.max(180, Math.round(startWidth + event.clientX - startX));
+        object.height = Math.max(120, Math.round(startHeight + event.clientY - startY));
+        object.zIndex = Date.now();
+        upsertObject(object, false);
+        return;
+      }
+      if (!state.dragging) return;
+      const rect = workspace.getBoundingClientRect();
+      const object = state.dragging.object;
+      object.x = Math.max(0, Math.round(event.clientX - rect.left - state.dragging.offsetX));
+      object.y = Math.max(0, Math.round(event.clientY - rect.top - state.dragging.offsetY));
+      object.zIndex = Date.now();
+      upsertObject(object, false);
+    });
+    window.addEventListener('pointerup', () => {
+      if (state.resizing) {
+        const object = state.resizing.object;
+        state.resizing = null;
+        persistObject(object);
+        sendWs({ type: 'table_object_update', objectId: object.id, patch: { width: object.width, height: object.height, zIndex: object.zIndex }, expectedVersion: object.version || null, actorName: 'browser' });
+        return;
+      }
+      if (!state.dragging) return;
+      const object = state.dragging.object;
+      state.dragging = null;
+      persistObject(object);
+      sendWs({ type: 'table_object_move', objectId: object.id, x: object.x, y: object.y, zIndex: object.zIndex, expectedVersion: object.version || null, actorName: 'browser' });
+    });
+
+    function startResize(event, objectId) {
+      event.preventDefault();
+      event.stopPropagation();
+      const object = state.objects.get(objectId);
+      if (!object) return;
+      state.resizing = {
+        object,
+        startX: event.clientX,
+        startY: event.clientY,
+        startWidth: object.width || 280,
+        startHeight: object.height || 180,
+      };
+      event.currentTarget.setPointerCapture(event.pointerId);
+    }
+
+    function chatLabel(role, actorName) {
+      const name = String(actorName || '').trim();
+      if (name && !['agent', 'assistant', 'browser', 'guest', 'admin'].includes(name.toLowerCase())) return name;
+      if (role === 'assistant') return name || 'Assistant';
+      if (role === 'user') return name || 'User';
+      return name || role;
+    }
+
+    function addChat(role, text, actorName = '') {
+      if (!text) return;
+      const div = document.createElement('div');
+      div.className = `chat-line ${role}`;
+      div.innerHTML = `<strong></strong><span></span>`;
+      div.querySelector('strong').textContent = chatLabel(role, actorName);
+      div.querySelector('span').textContent = text;
+      chatLog.appendChild(div);
+      chatLog.scrollTop = chatLog.scrollHeight;
+      return div;
+    }
+
+    function ensureStreamingChat(turnId, actorName = '') {
+      const id = String(turnId || '').trim() || 'default';
+      let entry = state.streamingTurns.get(id);
+      if (entry) return entry;
+      const div = document.createElement('div');
+      div.className = 'chat-line assistant';
+      div.innerHTML = `<strong></strong><span></span>`;
+      div.querySelector('strong').textContent = chatLabel('assistant', actorName);
+      chatLog.appendChild(div);
+      entry = { node: div, text: '' };
+      state.streamingTurns.set(id, entry);
+      chatLog.scrollTop = chatLog.scrollHeight;
+      return entry;
+    }
+
+    function startStreamingChat(turnId, actorName = '') {
+      ensureStreamingChat(turnId, actorName);
+    }
+
+    function appendStreamingChat(turnId, delta, actorName = '') {
+      const text = String(delta || '');
+      if (!text) return;
+      const entry = ensureStreamingChat(turnId, actorName);
+      entry.text += text;
+      entry.node.querySelector('span').textContent = entry.text;
+      chatLog.scrollTop = chatLog.scrollHeight;
+    }
+
+    function finishStreamingChat(turnId, text, actorName = '') {
+      const id = String(turnId || '').trim() || 'default';
+      const finalText = String(text || '').trim();
+      const entry = state.streamingTurns.get(id);
+      if (entry) {
+        if (finalText) {
+          entry.text = finalText;
+          entry.node.querySelector('span').textContent = finalText;
+        }
+        state.streamingTurns.delete(id);
+        chatLog.scrollTop = chatLog.scrollHeight;
+        return;
+      }
+      addChat('assistant', finalText, actorName);
+    }
+
+    function ttsTurnId(turnId) {
+      return String(turnId || '').trim() || 'default';
+    }
+
+    function startBrowserTtsTurn(turnId, actorName = '', source = 'response_delta') {
+      const id = ttsTurnId(turnId);
+      if (state.ttsTurns.has(id)) return;
+      state.ttsTurns.set(id, {
+        buffer: '',
+        chunks: 0,
+        actorName,
+        source,
+      });
+      emitBrowserTtsEvent('start', { turnId: id, actorName, source });
+    }
+
+    function queueBrowserTtsText(turnId, text, actorName = '', source = 'response_delta', final = false) {
+      const chunk = String(text || '');
+      if (!chunk) return;
+      const id = ttsTurnId(turnId);
+      if (!state.ttsTurns.has(id)) startBrowserTtsTurn(id, actorName, source);
+      const turn = state.ttsTurns.get(id);
+      turn.buffer += chunk;
+      turn.actorName = actorName || turn.actorName;
+      turn.source = source || turn.source;
+      flushBrowserTtsChunks(id, final);
+    }
+
+    function finishBrowserTtsTurn(turnId, actorName = '', source = 'response_delta') {
+      const id = ttsTurnId(turnId);
+      if (!state.ttsTurns.has(id)) startBrowserTtsTurn(id, actorName, source);
+      flushBrowserTtsChunks(id, true);
+      const turn = state.ttsTurns.get(id);
+      emitBrowserTtsEvent('done', {
+        turnId: id,
+        actorName: actorName || turn?.actorName || '',
+        source: source || turn?.source || 'response_delta',
+        chunkCount: turn?.chunks || 0,
+      });
+      state.ttsTurns.delete(id);
+    }
+
+    function flushBrowserTtsChunks(turnId, final = false) {
+      const turn = state.ttsTurns.get(ttsTurnId(turnId));
+      if (!turn) return;
+      while (turn.buffer) {
+        const text = nextBrowserTtsChunk(turn.buffer, final);
+        if (!text) break;
+        turn.buffer = turn.buffer.slice(text.length).replace(/^\s+/, '');
+        emitBrowserTtsEvent('chunk', {
+          turnId: ttsTurnId(turnId),
+          text: text.trim(),
+          actorName: turn.actorName,
+          source: turn.source,
+          chunkIndex: turn.chunks,
+          final: final && !turn.buffer.trim(),
+        });
+        turn.chunks += 1;
+      }
+    }
+
+    function nextBrowserTtsChunk(buffer, final = false) {
+      const text = String(buffer || '');
+      if (!text.trim()) return final ? text : '';
+      const maxChars = 240;
+      const minChars = 48;
+      const windowText = text.slice(0, maxChars);
+      const sentenceMatch = windowText.match(/^([\s\S]*?[.!?…])(?:\s+|$)/);
+      if (sentenceMatch && (sentenceMatch[1].trim().length >= minChars || final)) return sentenceMatch[1];
+      if (!final && text.length < maxChars) return '';
+      if (text.length <= maxChars) return text;
+      const lastSpace = windowText.lastIndexOf(' ');
+      return text.slice(0, lastSpace > minChars ? lastSpace : maxChars);
+    }
+
+    function emitBrowserTtsEvent(kind, detail) {
+      const payload = {
+        kind,
+        synthesis: 'browser',
+        engine: 'kokoro',
+        ts: Date.now(),
+        ...detail,
+      };
+      window.dispatchEvent(new CustomEvent(`voice-hub:tts-${kind}`, { detail: payload }));
+      const kokoro = window.voiceHubKokoro;
+      if (kind === 'chunk' && kokoro && typeof kokoro.enqueue === 'function') {
+        Promise.resolve(kokoro.enqueue(payload)).catch((error) => setStatus(error.message || 'Kokoro TTS failed', 'error'));
+      } else if (kind === 'start' && kokoro && typeof kokoro.startTurn === 'function') {
+        Promise.resolve(kokoro.startTurn(payload)).catch(() => {});
+      } else if (kind === 'done' && kokoro && typeof kokoro.finishTurn === 'function') {
+        Promise.resolve(kokoro.finishTurn(payload)).catch(() => {});
+      }
+    }
+
+    function initVoiceCapture() {
+      if (typeof window.createVoiceCapture !== 'function') return;
+      window.voiceHubVoice = window.createVoiceCapture({
+        api,
+        getRoomId: () => state.roomId,
+        setStatus,
+        addChat,
+        actorName: 'Voice User',
+      });
+      window.addEventListener('voice-hub:voice-start', () => {
+        window.voiceHubVoice.start().catch((error) => setStatus(error.message, 'error'));
+      });
+      window.addEventListener('voice-hub:voice-stop', () => {
+        window.voiceHubVoice.stop();
+      });
+      window.addEventListener('voice-hub:voice-toggle', () => {
+        Promise.resolve(window.voiceHubVoice.toggle()).catch((error) => setStatus(error.message, 'error'));
+      });
+    }
+
+    function initKokoroPlayer() {
+      if (typeof window.createKokoroPlayer !== 'function') return;
+      window.voiceHubKokoro = window.createKokoroPlayer({ setStatus });
+    }
+
+    function normalizeLinkUrl(value) {
+      const raw = String(value || '').trim();
+      if (!raw) throw new Error('URL is required');
+      const withScheme = /^[a-z][a-z0-9+.-]*:/i.test(raw) ? raw : `https://${raw}`;
+      const parsed = new URL(withScheme);
+      if (!['http:', 'https:'].includes(parsed.protocol)) throw new Error('Only http and https links are supported');
+      return parsed;
+    }
+
+    async function resolveLink(url) {
+      const parsed = normalizeLinkUrl(url);
+      const fallback = {
+        url: parsed.href,
+        title: parsed.hostname,
+        description: 'Preview metadata was not available from this page.',
+        image: null,
+        favicon: `${parsed.origin}/favicon.ico`,
+        siteName: parsed.hostname,
+        resolvedBy: 'browser',
+      };
+      try {
+        const data = await api(`/api/rooms/${encodeURIComponent(state.roomId)}/link-preview?url=${encodeURIComponent(parsed.href)}`);
+        const preview = data.preview || {};
+        return {
+          ...fallback,
+          ...preview,
+          url: preview.url || parsed.href,
+          title: preview.title || fallback.title,
+          siteName: preview.siteName || fallback.siteName,
+          resolvedBy: preview.resolvedBy || 'server',
+        };
+      } catch (error) {
+        setStatus(`Link preview limited: ${error.message}`, 'warn');
+      }
+      return {
+        ...fallback,
+        previewError: true,
+      };
+    }
+
+    async function uploadFileToR2(file, purpose = 'objects') {
+      const intent = await api(`/api/rooms/${encodeURIComponent(state.roomId)}/uploads`, {
+        method: 'POST',
+        body: JSON.stringify({
+          fileName: file.name || 'pasted-image',
+          contentType: file.type || 'application/octet-stream',
+          size: file.size,
+          purpose,
+        }),
+      });
+      const upload = intent.upload || {};
+      const uploadRes = await fetch(upload.url, {
+        method: upload.method || 'PUT',
+        headers: upload.headers || { 'Content-Type': file.type || 'application/octet-stream' },
+        body: file,
+      });
+      if (!uploadRes.ok) throw new Error(`R2 upload failed: HTTP ${uploadRes.status}`);
+      return intent.content || {
+        storage: 'r2',
+        r2Key: intent.key,
+        name: file.name || 'pasted-image',
+        contentType: file.type || 'application/octet-stream',
+        size: file.size,
+      };
+    }
+
+    function updateAgentLink() {
+      const origin = location.origin;
+      const agentKey = state.agentKey || '<agent-key-from-create-room-response>';
+      const room = state.roomId || '<room-id>';
+      const type = state.agentType || 'openclaw';
+      const mode = connectorModeForAgentType(type);
+      return state.agentUrl || `${origin}/agent-connect.html?room=${encodeURIComponent(room)}&key=${encodeURIComponent(agentKey)}&type=${encodeURIComponent(type)}&mode=${encodeURIComponent(mode)}`;
+    }
+
+    function normalizeInviteName(value) {
+      return String(value || '').trim().replace(/\s+/g, ' ').slice(0, 48);
+    }
+
+    function activeAgentInviteNames() {
+      return new Set((state.agentLinks || [])
+        .filter((link) => !link.revokedAt && link.label)
+        .map((link) => String(link.label).trim().toLowerCase()));
+    }
+
+    function validateAgentInviteName(value) {
+      const name = normalizeInviteName(value);
+      if (!name) return { ok: false, error: 'Agent name is required' };
+      if (!/^[a-z0-9][a-z0-9 _.-]{1,47}$/i.test(name)) {
+        return { ok: false, error: 'Use 2-48 letters, numbers, spaces, dots, dashes, or underscores' };
+      }
+      if (activeAgentInviteNames().has(name.toLowerCase())) {
+        return { ok: false, error: `Agent name already invited: ${name}` };
+      }
+      return { ok: true, name };
+    }
+
+    function setInviteError(text = '') {
+      agentInviteError.textContent = text;
+    }
+
+    function suggestAgentName(type) {
+      const base = agentTypeLabel(type || agentInviteType.value || 'openclaw').replace(/\s+CLI$/i, '');
+      const taken = activeAgentInviteNames();
+      if (!taken.has(base.toLowerCase())) return base;
+      for (let i = 2; i < 100; i++) {
+        const candidate = `${base} ${i}`;
+        if (!taken.has(candidate.toLowerCase())) return candidate;
+      }
+      return `${base} ${Date.now().toString().slice(-4)}`;
+    }
+
+    function openAgentInviteDialog() {
+      if (state.roomRole !== 'admin') {
+        setStatus('Only room admin can invite agents', 'error');
+        return;
+      }
+      setInviteError('');
+      agentInviteType.value = inviteAgentTypes.some(([type]) => type === state.agentType) ? state.agentType : 'openclaw';
+      agentNameInput.value = suggestAgentName(agentInviteType.value);
+      if (typeof agentInviteDialog.showModal === 'function') agentInviteDialog.showModal();
+      else agentInviteDialog.setAttribute('open', '');
+      requestAnimationFrame(() => {
+        agentNameInput.focus();
+        agentNameInput.select();
+      });
+    }
+
+    function closeAgentInviteDialog() {
+      if (typeof agentInviteDialog.close === 'function') agentInviteDialog.close();
+      else agentInviteDialog.removeAttribute('open');
+    }
+
+    async function ensureAgentKey(forceNew = false, agentType = state.agentType || 'openclaw', agentName = '') {
+      if (state.roomRole !== 'admin') throw new Error('Only room admin can invite agents');
+      if (state.agentKey && !forceNew) return state.agentKey;
+      const res = await api(`/api/rooms/${encodeURIComponent(state.roomId)}/agent-links`, {
+        method: 'POST',
+        body: JSON.stringify({ agentType, agentName }),
+      });
+      state.agentKey = res.agentKey;
+      state.agentUrl = res.agentUrl;
+      state.agentLabel = res.agentLabel || '';
+      state.agentType = res.agentType || agentType;
+      localStorage.setItem('voiceHubAgentKey', state.agentKey);
+      localStorage.setItem('voiceHubAgentUrl', state.agentUrl);
+      localStorage.setItem('voiceHubAgentType', state.agentType);
+      await refreshAgentLinks();
+      return state.agentKey;
+    }
+
+    async function createAgentInviteFromDialog() {
+      const agentType = agentInviteType.value || 'openclaw';
+      const validation = validateAgentInviteName(agentNameInput.value);
+      if (!validation.ok) {
+        setInviteError(validation.error);
+        return;
+      }
+      setInviteError('');
+      state.agentType = agentType;
+      localStorage.setItem('voiceHubAgentType', state.agentType);
+      await ensureAgentKey(true, agentType, validation.name);
+      await navigator.clipboard.writeText(updateAgentLink());
+      closeAgentInviteDialog();
+      setStatus(`${agentTypeLabel(state.agentType)} agent link copied`, 'good');
+    }
+
+    async function createUserInvite() {
+      if (state.roomRole !== 'admin') throw new Error('Only room admin can invite users');
+      const res = await api(`/api/rooms/${encodeURIComponent(state.roomId)}/user-links`, {
+        method: 'POST',
+        body: JSON.stringify({}),
+      });
+      state.userInviteUrl = res.joinUrl;
+      return state.userInviteUrl;
+    }
+
+    chatForm.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      const text = chatInput.value.trim();
+      if (!text) return;
+      chatInput.value = '';
+      addChat('user', text, 'You');
+      sendWs({ type: 'text', text, role: 'user', source: 'browser', actorName: 'User' });
+    });
+
+    document.getElementById('add-note').addEventListener('click', () => {
+      createObject(newObject('plain_note', { text: 'New note' })).catch((error) => setStatus(error.message, 'error'));
+    });
+    document.getElementById('add-md').addEventListener('click', () => {
+      createObject(newObject('markdown_note', { text: '# Markdown note\n\nWrite here.' })).catch((error) => setStatus(error.message, 'error'));
+    });
+    document.getElementById('add-link').addEventListener('click', async () => {
+      const raw = linkInput.value.trim();
+      if (!raw) return;
+      linkInput.value = '';
+      try {
+        setStatus('Resolving link preview...', 'warn');
+        const preview = await resolveLink(raw);
+        await createObject(newObject('link', preview, { width: 360, height: 220 }));
+        setStatus(preview.previewError ? 'Link added without rich preview' : 'Link preview added', preview.previewError ? 'warn' : 'good');
+      } catch (error) {
+        setStatus(`Invalid link: ${error.message}`, 'error');
+      }
+    });
+    linkInput.addEventListener('keydown', (event) => {
+      if (event.key === 'Enter') document.getElementById('add-link').click();
+    });
+
+    workspace.addEventListener('dragover', (event) => {
+      event.preventDefault();
+      document.body.classList.add('dragging');
+    });
+    workspace.addEventListener('dragleave', () => document.body.classList.remove('dragging'));
+    workspace.addEventListener('drop', async (event) => {
+      event.preventDefault();
+      document.body.classList.remove('dragging');
+      const files = Array.from(event.dataTransfer.files || []);
+      for (const file of files) {
+        await addFileToWorkspace(file);
+      }
+    });
+    window.addEventListener('paste', async (event) => {
+      const files = Array.from(event.clipboardData?.files || []);
+      for (const file of files) {
+        await addFileToWorkspace(file);
+      }
+    });
+
+    document.getElementById('new-room').addEventListener('click', async () => {
+      try {
+        await refreshRooms().catch(() => {});
+        if (state.rooms.length >= state.maxRooms) throw new Error(`Room limit reached (${state.maxRooms})`);
+        const title = window.prompt('New room title', `Room ${state.rooms.length + 1}`);
+        if (!title) return;
+        await ensureRoom(title.trim());
+      } catch (error) {
+        setStatus(error.message, 'error');
+      }
+    });
+    document.getElementById('delete-room').addEventListener('click', async () => {
+      try {
+        if (state.roomRole !== 'admin') throw new Error('Only room admin can delete rooms');
+        if (!state.roomId || !window.confirm('Delete this room? This removes its chat and workspace state.')) return;
+        await api(`/api/rooms/${encodeURIComponent(state.roomId)}`, { method: 'DELETE' });
+        const deletedRoomId = state.roomId;
+        removeRoomAccess(deletedRoomId);
+        localStorage.removeItem('voiceHubRoomId');
+        localStorage.removeItem('voiceHubRoomKey');
+        localStorage.removeItem('voiceHubRoomRole');
+        state.roomId = '';
+        state.roomKey = '';
+        state.agentKey = '';
+        state.agentUrl = '';
+        state.objects.clear();
+        workspace.querySelectorAll('.card').forEach((node) => node.remove());
+        chatLog.innerHTML = '';
+        await refreshRooms().catch(() => {});
+        const access = savedRoomAccess();
+        const next = state.rooms.find((room) => access[room.id]);
+        if (next) {
+          const nextAccess = access[next.id];
+          state.roomId = next.id;
+          state.roomKey = nextAccess.key;
+          state.roomRole = nextAccess.role || 'admin';
+          rememberCurrentRoom();
+          history.replaceState(null, '', `/?room=${encodeURIComponent(state.roomId)}&key=${encodeURIComponent(state.roomKey)}`);
+          const snapshot = await api(`/api/rooms/${encodeURIComponent(state.roomId)}`);
+          applySnapshot(snapshot);
+          connectWs();
+        } else {
+          await ensureRoom('Workspace');
+        }
+      } catch (error) {
+        setStatus(error.message, 'error');
+      }
+    });
+    roomSelect.addEventListener('change', async () => {
+      const roomId = roomSelect.value;
+      if (!roomId || roomId === state.roomId) return;
+      const access = roomAccess(roomId);
+      if (!access?.key) {
+        setStatus('Room key is needed to open that room from this browser', 'warn');
+        return;
+      }
+      state.roomId = roomId;
+      state.roomKey = access.key;
+      state.roomRole = access.role || 'admin';
+      state.agentKey = '';
+      state.agentUrl = '';
+      rememberCurrentRoom();
+      localStorage.removeItem('voiceHubAgentKey');
+      localStorage.removeItem('voiceHubAgentUrl');
+      history.replaceState(null, '', `/?room=${encodeURIComponent(state.roomId)}&key=${encodeURIComponent(state.roomKey)}`);
+      const snapshot = await api(`/api/rooms/${encodeURIComponent(state.roomId)}`);
+      applySnapshot(snapshot);
+      connectWs();
+    });
+    document.getElementById('copy-room').addEventListener('click', async () => {
+      try {
+        const invite = await createUserInvite();
+        await navigator.clipboard.writeText(invite);
+        setStatus('User invite link copied', 'good');
+      } catch (error) {
+        setStatus(error.message, 'error');
+      }
+    });
+    document.getElementById('copy-agent').addEventListener('click', async () => {
+      openAgentInviteDialog();
+    });
+    agentInviteClose.addEventListener('click', closeAgentInviteDialog);
+    agentInviteCancel.addEventListener('click', closeAgentInviteDialog);
+    agentInviteType.addEventListener('change', () => {
+      state.agentType = agentInviteType.value || 'openclaw';
+      localStorage.setItem('voiceHubAgentType', state.agentType);
+      if (!agentNameInput.value.trim() || !validateAgentInviteName(agentNameInput.value).ok) {
+        agentNameInput.value = suggestAgentName(state.agentType);
+        setInviteError('');
+      }
+    });
+    agentNameInput.addEventListener('input', () => {
+      const result = validateAgentInviteName(agentNameInput.value);
+      setInviteError(result.ok || !agentNameInput.value.trim() ? '' : result.error);
+    });
+    agentInviteForm.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      try {
+        await createAgentInviteFromDialog();
+      } catch (error) {
+        setInviteError(error.message);
+        setStatus(error.message, 'error');
+      }
+    });
+    toggleAgentsBtn.addEventListener('click', () => {
+      state.hideAgents = !state.hideAgents;
+      applyAgentVisibility();
+    });
+    textureSelect.addEventListener('change', () => applyTexture(textureSelect.value));
+
+    initTextures();
+    initAgentInviteTypes();
+    initKokoroPlayer();
+    initVoiceCapture();
+    ensureRoom().catch((error) => {
+      console.error(error);
+      setStatus(error.message, 'error');
+    });
+  </script>
+</body>
+</html>

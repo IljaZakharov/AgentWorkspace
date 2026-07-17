@@ -1,0 +1,30 @@
+:root {
+  --graphite: #1a1a1a;
+  --graphite-inverse: #fafafa;
+  --indigo: #6366F1;
+  --indigo-soft: rgba(99, 102, 241, 0.18);
+  --indigo-glow: rgba(99, 102, 241, 0.5);
+  --presence: #4ade80;
+  --danger: #b91c1c;
+  --ink: #1a1a2e;
+  --muted: #665d53;
+  --hint: #998e84;
+  --line: rgba(0, 0, 0, 0.06);
+  --line-strong: #e8e3dc;
+  --paper: #fffdfa;
+
+  --chrome-bg: rgba(255, 255, 255, 0.85);
+  --chrome-border: rgba(255, 255, 255, 0.5);
+  --chrome-text: var(--ink);
+  --chrome-hint: var(--hint);
+  --chrome-blur: blur(20px) saturate(140%);
+  --chrome-shadow: 0 6px 24px rgba(0, 0, 0, 0.10);
+}
+
+:root[data-chrome='dark'] {
+  --chrome-bg: rgba(20, 22, 30, 0.65);
+  --chrome-border: rgba(255, 255, 255, 0.12);
+  --chrome-text: rgba(255, 255, 255, 0.92);
+  --chrome-hint: rgba(255, 255, 255, 0.55);
+  --chrome-shadow: 0 6px 24px rgba(0, 0, 0, 0.35);
+}
